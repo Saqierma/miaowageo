@@ -80,6 +80,33 @@ test("**三家的三层必须齐全且对称**", () => {
   }
 });
 
+test("**AI 概览的控制项是 Googlebot，不是 Google-Extended**", () => {
+  // 这条守的也是原则，不是数据。Google 这一家最容易认错家：
+  // 直觉会把带 "Extended" 的那个当成管 AI 的，但官方文档说反了——
+  // AI 概览与 AI Mode 由 Search 索引 grounding，控制项是 Googlebot；
+  // Google-Extended 只管 Gemini 应用与 Vertex AI，官方明说它
+  // 「does not impact a site's inclusion in Google Search」。
+  //
+  // 认错家的后果与 Claude-SearchBot 缺失同型：一个整站 Disallow Googlebot
+  // 的站点会拿到一份「检索型全部放行」的报告，而它其实已经从
+  // Google 搜索和 AI 概览里同时消失了。
+  const byCrawlerId = new Map(CRAWLERS.map((c) => [c.id, c]));
+
+  const googlebot = byCrawlerId.get("googlebot");
+  assert.ok(googlebot, "Googlebot 缺失——AI 概览在爬虫层就没有对应检查项了");
+  assert.equal(googlebot.scored, true, "Googlebot 是检索型，必须计分");
+  assert.equal(googlebot.blocked, "fail", "封禁 Googlebot = 退出 Google 搜索与 AI 概览，必须记 fail");
+  assert.ok(CRAWLER_TIERS.retrieval.includes("googlebot"), "Googlebot 必须归在检索型");
+
+  const extended = byCrawlerId.get("google-extended");
+  assert.ok(extended, "Google-Extended 缺失");
+  assert.equal(extended.blocked, "warn", "Google-Extended 不决定 Search 收录，封禁不该记 fail");
+  assert.ok(
+    !CRAWLER_TIERS.retrieval.includes("google-extended"),
+    "Google-Extended 不是检索型——把它归进去就是把 AI 概览的控制项认错了家",
+  );
+});
+
 test("scored 爬虫恒为同一组 id，与结果无关", () => {
   // 此前只比较 length（9 === 9），两份 fixture 其实只在 1/13 个爬虫上有差异，
   // 长度相等并不能证明「同一组」爬虫恒为 scored——换掉其中一个 id 的 scored 值，
@@ -99,7 +126,7 @@ test("GPTBot 自己被封禁时仍是 advisory、仍不进分母", () => {
 
 test("robots.txt 取不到时，绝不报成「全部放行」", () => {
   const results = robotsChecks({ ok: false, reason: "throttled", status: 429 }, "u");
-  assert.equal(results.length, 16);
+  assert.equal(results.length, 17);
   for (const item of results) {
     assert.equal(item.state, "no_data", `${item.id} 未测到时不得是 ready`);
     assert.equal(item.verdict, null, `${item.id} 未测到时不得携带 verdict`);
@@ -109,7 +136,7 @@ test("robots.txt 取不到时，绝不报成「全部放行」", () => {
 test("robots.txt 是 404 时，可以断言全部放行", () => {
   const results = robotsChecks({ ok: false, status: 404, reason: "http_error" }, "u");
   const scored = results.filter((item) => item.scored);
-  assert.equal(scored.length, 9);
+  assert.equal(scored.length, 10);
   for (const item of scored) assert.equal(item.verdict, "pass", "404 明确意味着该站没有 robots.txt");
 });
 
@@ -158,12 +185,12 @@ test("C3：重复的 User-agent: * 分组合并后，observation 提到实际放
 /**
  * 任务 9：SPA 兜底路由对任意路径（包括 /robots.txt）返回 HTML 时，
  * parseRobots 已经在解析层判过 null，但这里要在 robotsChecks 整条链路上
- * 断言：16 项全部是 ready + open（等价于放行），而不仅仅是解析器层面正确。
+ * 断言：17 项全部是 ready + open（等价于放行），而不仅仅是解析器层面正确。
  */
-test("SPA 兜底返回 HTML 时，robotsChecks 全部 16 项仍是 ready", () => {
+test("SPA 兜底返回 HTML 时，robotsChecks 全部 17 项仍是 ready", () => {
   const outcome = okText(`<!doctype html><html><body><div id="app"></div></body></html>`);
   const results = robotsChecks(outcome);
-  assert.equal(results.length, 16);
+  assert.equal(results.length, 17);
   for (const item of results) assert.equal(item.state, "ready", `${item.id} 应为 ready`);
 });
 

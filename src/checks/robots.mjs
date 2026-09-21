@@ -36,6 +36,29 @@ import { splitProvenance, parseContentSignals } from "./robots-provenance.mjs";
  * to improve search result quality」。
  *
  * ---------------------------------------------------------------------------
+ * Googlebot 与 Google-Extended 的分工（2026-09-21 核验）
+ *
+ * 同一条分层原则套到 Google 上，答案和直觉相反：**管 AI 概览的是 Googlebot，
+ * 不是 Google-Extended。**
+ *
+ *   Googlebot        developers.google.com/search/docs/appearance/ai-features
+ *                    「AI is built into Search and integral to how Search functions,
+ *                     which is why robots.txt directives for Googlebot is the control
+ *                     for site owners to manage access to how their sites are crawled
+ *                     for Search.」AI 概览与 AI Mode 由 Search 索引 grounding，
+ *                     所以封禁 Googlebot = 同时退出 AI 概览 → 检索型，记 fail。
+ *
+ *   Google-Extended  developers.google.com/search/docs/crawling-indexing/google-common-crawlers
+ *                    「Google-Extended does not impact a site's inclusion in Google
+ *                     Search nor is it used as a ranking signal in Google Search.」
+ *                     它只管 Gemini 应用与 Vertex AI 的训练与 grounding → 记 warn。
+ *
+ * 此前表里只有 Google-Extended。按当时那张表，一个把 Googlebot 整站 Disallow
+ * 的站点在我们的报告里不会因此失去任何一项检索型判定——而它其实同时从
+ * Google 搜索和 AI 概览里消失了。这和 Claude-SearchBot 缺失是同一类漏洞：
+ * 不是数错了，是**把控制项认错了家**。
+ *
+ * ---------------------------------------------------------------------------
  * `blocked` 列给出整站封禁时的 verdict：只有真正影响「能不能被引用」的才记 fail。
  */
 const CRAWLERS = [
@@ -44,9 +67,10 @@ const CRAWLERS = [
   { id: "claude-searchbot", name: "Claude-SearchBot",   scored: true,  blocked: "fail", note: "Anthropic 官方说明：封禁后不再为搜索优化索引你的内容，降低在 Claude 搜索回答中的可见性" },
   { id: "perplexitybot",    name: "PerplexityBot",      scored: true,  blocked: "fail", note: "影响 Perplexity 自有索引的收录" },
   { id: "bingbot",          name: "Bingbot",            scored: true,  blocked: "fail", note: "Microsoft Copilot 一切以 Bing 索引为前提" },
+  { id: "googlebot",        name: "Googlebot",          scored: true,  blocked: "fail", note: "Google 官方说明：AI 已内建于 Search，robots.txt 对 Googlebot 的指令就是站长管理「站点如何为 Search 被抓取」的控制项；AI 概览与 AI Mode 依赖 Search 索引，封禁它等于同时退出 AI 概览" },
 
   // ── 用户触发型与其他：影响有限，记 warn ──────────────────────────────
-  { id: "google-extended",  name: "Google-Extended",    scored: true,  blocked: "warn", note: "影响 Gemini 的 grounding，不影响传统 Google 搜索排名" },
+  { id: "google-extended",  name: "Google-Extended",    scored: true,  blocked: "warn", note: "影响 Gemini 应用与 Vertex AI 的训练与 grounding；Google 官方明说它不影响 Google Search 的收录、也不是排名信号，因此也不决定能否进 AI 概览——那一条归 Googlebot 管" },
   { id: "chatgpt-user",     name: "ChatGPT-User",       scored: true,  blocked: "warn", note: "仅影响用户主动触发的实时抓取" },
   { id: "claude-user",      name: "Claude-User",        scored: true,  blocked: "warn", note: "仅影响用户主动触发的实时抓取" },
   { id: "perplexity-user",  name: "Perplexity-User",    scored: true,  blocked: "warn", note: "仅影响用户主动触发的实时抓取" },
@@ -68,7 +92,7 @@ const CRAWLERS = [
  */
 export const CRAWLER_TIERS = Object.freeze({
   training: ["gptbot", "claudebot", "applebot-extended", "amazonbot", "ccbot"],
-  retrieval: ["oai-searchbot", "claude-searchbot", "perplexitybot", "bingbot"],
+  retrieval: ["oai-searchbot", "claude-searchbot", "perplexitybot", "bingbot", "googlebot"],
   userTriggered: ["chatgpt-user", "claude-user", "perplexity-user"],
   other: ["google-extended", "applebot"],
 });
@@ -177,7 +201,7 @@ export function robotsChecks(outcome, robotsUrl = "") {
  * 这份 robots.txt 里，哪几行是站长写的、哪几行是 CDN 注入的。
  *
  * **恒为参考项。** 用了托管 robots.txt 既不加分也不扣分——它存在的唯一意义是
- * 让上面那十四条判定能被正确归因：站长看到「ClaudeBot 被禁」时，
+ * 让上面那十五条判定能被正确归因：站长看到「ClaudeBot 被禁」时，
  * 首先该知道的是这行到底是不是他写的。
  */
 function provenanceCheck(body, robotsUrl) {

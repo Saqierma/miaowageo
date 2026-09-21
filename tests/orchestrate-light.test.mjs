@@ -189,7 +189,7 @@ test("被 Disallow 的路径构造 { ok:false, reason:'robots_disallowed' }，�
 // 5. 页面被 Disallow 时的分组归零
 // ---------------------------------------------------------------------------
 
-test("页面被 Disallow 时：readability/structured 的 scored 项全部 no_data，access 组的 9 个爬虫项仍是 ready", async () => {
+test("页面被 Disallow 时：readability/structured 的 scored 项全部 no_data，access 组的 10 个爬虫项仍是 ready", async () => {
   const robotsBody = "User-agent: MiaowaGEO-Audit\nDisallow: /\n";
   const { safeFetch } = makeMockSafeFetch((url) => {
     if (url.endsWith("/robots.txt")) return ok(url, robotsBody);
@@ -208,7 +208,7 @@ test("页面被 Disallow 时：readability/structured 的 scored 项全部 no_da
   for (const item of structuredScored) assert.equal(item.state, "no_data", `${item.id} 应为 no_data`);
 
   const crawlerItems = result.results.filter((r) => r.id.startsWith("robots.") && r.scored);
-  assert.equal(crawlerItems.length, 9, "V1 爬虫清单里 scored 的应恰好 9 个");
+  assert.equal(crawlerItems.length, 10, "V1 爬虫清单里 scored 的应恰好 10 个");
   for (const item of crawlerItems) {
     assert.equal(item.state, "ready", `${item.id} 应仍是 ready —— robots.txt 本身抓取成功，与页面是否被禁无关`);
   }
@@ -300,8 +300,10 @@ test("正常站点：七个 check 模块都参与拼装，返回形状完整", a
   //
   // robots 从 13 变 14 是 2026-08-17 补 Claude-SearchBot 的结果：此前把
   // ClaudeBot 当成了 Anthropic 的检索爬虫，而它只采训练语料。
-  // 见 src/checks/robots.mjs 顶部与那两条分层原则测试。
-  assert.equal(result.results.length, 34);
+  // 14 变 15 是 2026-09-21 补 Googlebot：此前表里只有 Google-Extended，
+  // 而官方文档说管 AI 概览的是 Googlebot——同样是把控制项认错了家。
+  // 见 src/checks/robots.mjs 顶部与那三条分层原则测试。
+  assert.equal(result.results.length, 35);
 
   const groups = new Set(result.results.map((r) => r.group));
   for (const g of ["access", "metadata", "readability", "structured", "agent"]) {
